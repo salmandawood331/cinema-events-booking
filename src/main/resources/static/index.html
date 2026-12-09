@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>حجز السينما والفعاليات - CS3809</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background: #121212; color: #f5f5f5; }
+    .box { background: #1e1e1e; padding: 16px; border-radius: 8px; margin-bottom: 18px; }
+    input, select, button { padding: 8px 12px; margin: 4px; border-radius: 6px; border: 1px solid #444; }
+    button { background: #e50914; color: #fff; cursor: pointer; border: none; }
+    button.cancel-btn { background: #555; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #333; padding: 8px; text-align: right; }
+  </style>
+</head>
+<body>
+  <h2>نظام حجز السينما والفعاليات</h2>
+
+  <div class="box">
+    <h3>الأفلام والفعاليات</h3>
+    <div id="itemsList">جاري التحميل...</div>
+  </div>
+
+  <div class="box">
+    <h3>المواعيد المتاحة</h3>
+    <div id="showtimesList">جاري التحميل...</div>
+  </div>
+
+  <div class="box">
+    <h3>حجز تذاكر جديد</h3>
+    <input id="userId" type="number" placeholder="رقم المستخدم (مثلاً 1)" value="1" />
+    <input id="showtimeId" type="number" placeholder="رقم الموعد (مثلاً 1)" value="1" />
+    <input id="seatsBooked" type="number" placeholder="عدد المقاعد" value="2" min="1" />
+    <input id="seatNumbers" type="text" placeholder="أرقام المقاعد (مثلاً A1,A2)" value="A1,A2" />
+    <button onclick="createBooking()">تأكيد الحجز</button>
+    <p id="bookingMsg"></p>
+  </div>
+
+  <div class="box">
+    <h3>الحجوزات الحالية</h3>
+    <button onclick="loadAll()">تحديث البيانات</button>
+    <table>
+      <thead>
+        <tr>
+          <th>رقم الحجز</th>
+          <th>المستخدم</th>
+          <th>الموعد</th>
+          <th>المقاعد</th>
+          <th>الإجمالي</th>
+          <th>الحالة</th>
+          <th>إجراء</th>
+        </tr>
+      </thead>
+      <tbody id="bookingsBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    async function loadItems() {
+      const res = await fetch('/api/items');
+      const items = await res.json();
+      document.getElementById('itemsList').innerHTML = items.map(i =>
+        `<p><strong>${i.title}</strong> (${i.category}) — السعر: ${i.ticketPrice} ر.س</p>`
+      ).join('');
+    }
+
+    async function loadShowtimes() {
+      const res = await fetch('/api/showtimes');
+      const list = await res.json();
+      document.getElementById('showtimesList').innerHTML = list.map(s =>
+        `<p>موعد #${s.id}: ${s.item.title} — القاعة: ${s.hallName} — المقاعد المتاحة: <strong>${s.availableSeats}</strong> / ${s.totalSeats}</p>`
+      ).join('');
+    }
+
+    async function loadBookings() {
+      const res = await fetch('/api/bookings');
+      const bookings = await res.json();
+      document.getElementById('bookingsBody').innerHTML = bookings.map(b => `
+        <tr>
+          <td>#${b.id}</td>
+          <td>${b.user.fullName}</td>
+          <td>#${b.showtime.id} (${b.showtime.hallName})</td>
+          <td>${b.seatsBooked} (${b.seatNumbers || '-'})</td>
+          <td>${b.totalAmount} ر.س</td>
+          <td>${b.status}</td>
+          <td>
+            ${b.status !== 'CANCELLED'
+              ? `<button class="cancel-btn" onclick="cancelBooking(${b.id})">إلغاء</button>`
+              : '-'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function createBooking() {
+      const payload = {
+        userId: Number(document.getElementById('userId').value),
+        showtimeId: Number(document.getElementById('showtimeId').value),
+        seatsBooked: Number(document.getElementById('seatsBooked').value),
+        seatNumbers: document.getElementById('seatNumbers').value
+      };
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      const msg = document.getElementById('bookingMsg');
+      if (res.ok) {
+        msg.textContent = `تم الحجز بنجاح! رقم الحجز: #${data.id} — الإجمالي: ${data.totalAmount} ر.س`;
+        loadAll();
+      } else {
+        msg.textContent = `خطأ: ${data.error || 'تعذر إتمام الحجز'}`;
+      }
+    }
+
+    async function cancelBooking(id) {
+      await fetch(`/api/bookings/${id}/cancel`, { method: 'PATCH' });
+      loadAll();
+    }
+
+    function loadAll() {
+      loadItems();
+      loadShowtimes();
+      loadBookings();
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>
